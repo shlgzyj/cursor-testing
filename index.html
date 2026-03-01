@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>网页图片编辑工具</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --border: #374151;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow: auto;
+    }
+
+    .section {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .section h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+      align-items: center;
+    }
+
+    .row:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      min-width: 52px;
+    }
+
+    input[type="number"],
+    input[type="range"],
+    button,
+    input[type="file"] {
+      width: 100%;
+    }
+
+    input[type="number"],
+    button {
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 13px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.danger {
+      border-color: var(--danger);
+      color: #fecaca;
+    }
+
+    .layer-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 280px;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .layer-item {
+      border: 1px solid var(--border);
+      background: #0b1220;
+      border-radius: 8px;
+      padding: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .layer-item.active {
+      border-color: var(--accent);
+      outline: 1px solid rgba(59, 130, 246, 0.45);
+    }
+
+    .editor {
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      background:
+        linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      background: #fff;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+      user-select: none;
+    }
+
+    .image-layer {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      cursor: move;
+      pointer-events: none;
+    }
+
+    .layer-node {
+      position: absolute;
+      border: 2px solid transparent;
+      cursor: move;
+    }
+
+    .layer-node.active {
+      border-color: rgba(59, 130, 246, 0.9);
+    }
+
+    .resize-handle {
+      position: absolute;
+      top: -14px;
+      right: -14px;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid #ffffff;
+      background: var(--accent);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      cursor: nesw-resize;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="section">
+        <h3>1) 画布尺寸</h3>
+        <div class="row">
+          <label for="canvasWidth">宽度</label>
+          <input id="canvasWidth" type="number" min="1" value="1000" />
+        </div>
+        <div class="row">
+          <label for="canvasHeight">高度</label>
+          <input id="canvasHeight" type="number" min="1" value="700" />
+        </div>
+        <div class="row">
+          <button id="applyCanvasSize" class="primary">应用尺寸</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>2) 上传图片（支持多张）</h3>
+        <div class="row">
+          <input id="imageInput" type="file" accept="image/*" multiple />
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>3) 图层列表（上方=更靠上）</h3>
+        <div id="layerList" class="layer-list"></div>
+        <div class="row">
+          <button id="moveUp">上移图层</button>
+          <button id="moveDown">下移图层</button>
+        </div>
+        <div class="row">
+          <button id="removeLayer" class="danger">删除图层</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>4) 当前图层编辑</h3>
+        <div class="row">
+          <label for="posX">X</label>
+          <input id="posX" type="number" step="1" />
+        </div>
+        <div class="row">
+          <label for="posY">Y</label>
+          <input id="posY" type="number" step="1" />
+        </div>
+        <div class="row">
+          <label for="layerWidth">宽</label>
+          <input id="layerWidth" type="number" min="1" step="1" />
+        </div>
+        <div class="row">
+          <label for="layerHeight">高</label>
+          <input id="layerHeight" type="number" min="1" step="1" />
+        </div>
+        <div class="row">
+          <label for="opacity">透明</label>
+          <input id="opacity" type="range" min="0" max="1" step="0.01" value="1" />
+        </div>
+        <div class="row">
+          <button id="applyLayerProps">应用属性</button>
+        </div>
+        <div class="hint">在右侧点击图片可选中并拖动；选中后右上角手柄可拖动缩放。</div>
+      </div>
+
+      <div class="section">
+        <h3>5) 导出</h3>
+        <div class="row">
+          <button id="exportBtn" class="primary">导出 PNG</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="editor">
+      <div id="canvasWrap" class="canvas-wrap" style="width: 1000px; height: 700px;"></div>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      canvasWidth: 1000,
+      canvasHeight: 700,
+      layers: [],
+      selectedId: null,
+      interaction: null
+    };
+
+    const canvasWrap = document.getElementById("canvasWrap");
+    const layerList = document.getElementById("layerList");
+
+    const canvasWidthInput = document.getElementById("canvasWidth");
+    const canvasHeightInput = document.getElementById("canvasHeight");
+    const applyCanvasSizeBtn = document.getElementById("applyCanvasSize");
+    const imageInput = document.getElementById("imageInput");
+    const moveUpBtn = document.getElementById("moveUp");
+    const moveDownBtn = document.getElementById("moveDown");
+    const removeLayerBtn = document.getElementById("removeLayer");
+    const exportBtn = document.getElementById("exportBtn");
+    const posXInput = document.getElementById("posX");
+    const posYInput = document.getElementById("posY");
+    const layerWidthInput = document.getElementById("layerWidth");
+    const layerHeightInput = document.getElementById("layerHeight");
+    const opacityInput = document.getElementById("opacity");
+    const applyLayerPropsBtn = document.getElementById("applyLayerProps");
+
+    function uid() {
+      return Math.random().toString(36).slice(2, 9);
+    }
+
+    function getSelectedLayer() {
+      return state.layers.find((l) => l.id === state.selectedId) || null;
+    }
+
+    function applyCanvasSize() {
+      state.canvasWidth = Math.max(1, Number(canvasWidthInput.value) || 1);
+      state.canvasHeight = Math.max(1, Number(canvasHeightInput.value) || 1);
+      canvasWrap.style.width = state.canvasWidth + "px";
+      canvasWrap.style.height = state.canvasHeight + "px";
+    }
+
+    function renderLayers() {
+      canvasWrap.innerHTML = "";
+
+      state.layers.forEach((layer) => {
+        const node = document.createElement("div");
+        node.className = "layer-node" + (layer.id === state.selectedId ? " active" : "");
+        node.style.left = layer.x + "px";
+        node.style.top = layer.y + "px";
+        node.style.width = layer.width + "px";
+        node.style.height = layer.height + "px";
+        node.style.zIndex = String(layer.zIndex);
+        node.dataset.id = layer.id;
+
+        const img = document.createElement("img");
+        img.src = layer.src;
+        img.className = "image-layer";
+        img.style.opacity = String(layer.opacity);
+        img.draggable = false;
+
+        node.addEventListener("pointerdown", (e) => {
+          if (e.target.classList.contains("resize-handle")) return;
+          e.preventDefault();
+          selectLayer(layer.id);
+          state.interaction = {
+            type: "move",
+            id: layer.id,
+            startX: e.clientX,
+            startY: e.clientY,
+            originX: layer.x,
+            originY: layer.y
+          };
+        });
+
+        if (layer.id === state.selectedId) {
+          const resizeHandle = document.createElement("div");
+          resizeHandle.className = "resize-handle";
+          resizeHandle.textContent = "↘";
+          resizeHandle.title = "拖动缩放";
+          resizeHandle.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            state.interaction = {
+              type: "resize",
+              id: layer.id,
+              startX: e.clientX,
+              startY: e.clientY,
+              originBottom: layer.y + layer.height,
+              originWidth: layer.width,
+              originHeight: layer.height,
+              aspectRatio: layer.width / layer.height
+            };
+          });
+          node.appendChild(resizeHandle);
+        }
+
+        node.appendChild(img);
+        canvasWrap.appendChild(node);
+      });
+
+      renderLayerList();
+      syncLayerInputs();
+    }
+
+    function renderLayerList() {
+      layerList.innerHTML = "";
+      const sorted = [...state.layers].sort((a, b) => b.zIndex - a.zIndex);
+      sorted.forEach((layer, idx) => {
+        const item = document.createElement("div");
+        item.className = "layer-item" + (layer.id === state.selectedId ? " active" : "");
+        item.textContent = `${idx + 1}. ${layer.name} (${Math.round(layer.width)} x ${Math.round(layer.height)})`;
+        item.addEventListener("click", () => selectLayer(layer.id));
+        layerList.appendChild(item);
+      });
+    }
+
+    function selectLayer(id, forceRender = true) {
+      state.selectedId = id;
+      if (forceRender) {
+        renderLayers();
+      } else {
+        renderLayerList();
+        syncLayerInputs();
+      }
+    }
+
+    function normalizeZIndex() {
+      state.layers
+        .sort((a, b) => a.zIndex - b.zIndex)
+        .forEach((layer, i) => {
+          layer.zIndex = i + 1;
+        });
+    }
+
+    function moveLayer(direction) {
+      const layer = getSelectedLayer();
+      if (!layer) return;
+      const delta = direction === "up" ? 1 : -1;
+      const targetZ = layer.zIndex + delta;
+      const neighbor = state.layers.find((l) => l.zIndex === targetZ);
+      if (!neighbor) return;
+      neighbor.zIndex -= delta;
+      layer.zIndex = targetZ;
+      normalizeZIndex();
+      renderLayers();
+    }
+
+    function syncLayerInputs() {
+      const layer = getSelectedLayer();
+      if (!layer) {
+        posXInput.value = "";
+        posYInput.value = "";
+        layerWidthInput.value = "";
+        layerHeightInput.value = "";
+        opacityInput.value = "1";
+        return;
+      }
+      posXInput.value = String(Math.round(layer.x));
+      posYInput.value = String(Math.round(layer.y));
+      layerWidthInput.value = String(Math.round(layer.width));
+      layerHeightInput.value = String(Math.round(layer.height));
+      opacityInput.value = String(layer.opacity);
+    }
+
+    function applyLayerProps() {
+      const layer = getSelectedLayer();
+      if (!layer) return;
+      const newWidth = Math.max(1, Number(layerWidthInput.value) || 1);
+      const newHeight = Math.max(1, Number(layerHeightInput.value) || 1);
+      layer.x = Number(posXInput.value) || 0;
+      layer.y = Number(posYInput.value) || 0;
+      layer.width = newWidth;
+      layer.height = newHeight;
+      layer.opacity = Math.min(1, Math.max(0, Number(opacityInput.value)));
+      renderLayers();
+    }
+
+    function removeSelectedLayer() {
+      if (!state.selectedId) return;
+      state.layers = state.layers.filter((l) => l.id !== state.selectedId);
+      normalizeZIndex();
+      state.selectedId = state.layers.length ? state.layers[state.layers.length - 1].id : null;
+      renderLayers();
+    }
+
+    function addFiles(files) {
+      const startZ = state.layers.length;
+      Array.from(files).forEach((file, index) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const src = event.target.result;
+          const tempImg = new Image();
+          tempImg.onload = () => {
+            const maxFit = 0.8;
+            let w = tempImg.width;
+            let h = tempImg.height;
+            const scale = Math.min(
+              (state.canvasWidth * maxFit) / w,
+              (state.canvasHeight * maxFit) / h,
+              1
+            );
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+            const layer = {
+              id: uid(),
+              name: file.name,
+              src,
+              x: Math.round((state.canvasWidth - w) / 2),
+              y: Math.round((state.canvasHeight - h) / 2),
+              width: w,
+              height: h,
+              opacity: 1,
+              zIndex: startZ + index + 1
+            };
+            state.layers.push(layer);
+            state.selectedId = layer.id;
+            normalizeZIndex();
+            renderLayers();
+          };
+          tempImg.src = src;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function exportPng() {
+      const output = document.createElement("canvas");
+      output.width = state.canvasWidth;
+      output.height = state.canvasHeight;
+      const ctx = output.getContext("2d");
+      ctx.clearRect(0, 0, output.width, output.height);
+
+      const layers = [...state.layers].sort((a, b) => a.zIndex - b.zIndex);
+      for (const layer of layers) {
+        const img = await loadImage(layer.src);
+        ctx.globalAlpha = layer.opacity;
+        ctx.drawImage(img, layer.x, layer.y, layer.width, layer.height);
+      }
+      ctx.globalAlpha = 1;
+
+      const link = document.createElement("a");
+      link.download = "edited-image.png";
+      link.href = output.toDataURL("image/png");
+      link.click();
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    applyCanvasSizeBtn.addEventListener("click", () => {
+      applyCanvasSize();
+      renderLayers();
+    });
+
+    imageInput.addEventListener("change", (e) => {
+      if (!e.target.files || !e.target.files.length) return;
+      addFiles(e.target.files);
+      imageInput.value = "";
+    });
+
+    moveUpBtn.addEventListener("click", () => moveLayer("up"));
+    moveDownBtn.addEventListener("click", () => moveLayer("down"));
+    removeLayerBtn.addEventListener("click", removeSelectedLayer);
+    applyLayerPropsBtn.addEventListener("click", applyLayerProps);
+    exportBtn.addEventListener("click", exportPng);
+
+    canvasWrap.addEventListener("pointerdown", (e) => {
+      if (e.target === canvasWrap && state.selectedId) {
+        state.selectedId = null;
+        renderLayers();
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!state.interaction) return;
+      const layer = state.layers.find((l) => l.id === state.interaction.id);
+      if (!layer) return;
+
+      const dx = e.clientX - state.interaction.startX;
+      const dy = e.clientY - state.interaction.startY;
+
+      if (state.interaction.type === "move") {
+        layer.x = Math.round(state.interaction.originX + dx);
+        layer.y = Math.round(state.interaction.originY + dy);
+      } else if (state.interaction.type === "resize") {
+        const minSize = 20;
+        const baseW = state.interaction.originWidth;
+        const baseH = state.interaction.originHeight;
+        const scaleByWidth = (baseW + dx) / baseW;
+        const scaleByHeight = (baseH - dy) / baseH;
+        const widthDeltaRatio = Math.abs(dx / baseW);
+        const heightDeltaRatio = Math.abs(dy / baseH);
+        let scale = widthDeltaRatio >= heightDeltaRatio ? scaleByWidth : scaleByHeight;
+
+        const minScale = Math.max(minSize / baseW, minSize / baseH);
+        scale = Math.max(minScale, scale);
+
+        const newWidth = Math.round(baseW * scale);
+        const newHeight = Math.round(newWidth / state.interaction.aspectRatio);
+        layer.width = Math.max(minSize, newWidth);
+        layer.height = Math.max(minSize, newHeight);
+        layer.y = Math.round(state.interaction.originBottom - layer.height);
+      }
+
+      renderLayers();
+    });
+
+    window.addEventListener("pointerup", () => {
+      state.interaction = null;
+    });
+
+    applyCanvasSize();
+    renderLayers();
+  </script>
+</body>
+</html>
